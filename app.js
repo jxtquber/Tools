@@ -18,6 +18,8 @@ const state = {
   filteredRows: [],
   activeField: '',
   crossDimensions: [],
+  isFieldManagerCollapsed: false,
+  isDimensionBuilderCollapsed: false,
   crossRows: [],
   businessTags: [],
   editingTagId: '',
@@ -47,13 +49,18 @@ const els = {
   message: document.querySelector('#message'),
   emptyState: document.querySelector('#emptyState'),
   analysisArea: document.querySelector('#analysisArea'),
-  kpiGrid: document.querySelector('#kpiGrid'),
+  fieldManager: document.querySelector('#fieldManager'),
   fieldList: document.querySelector('#fieldList'),
+  toggleFieldManagerButton: document.querySelector('#toggleFieldManagerButton'),
+  fieldManagerSummary: document.querySelector('#fieldManagerSummary'),
   chartTitle: document.querySelector('#chartTitle'),
   chartTypeControls: document.querySelector('#chartTypeControls'),
   chartArea: document.querySelector('#chartArea'),
   dimensionPool: document.querySelector('#dimensionPool'),
   selectedDimensionList: document.querySelector('#selectedDimensionList'),
+  dimensionBuilder: document.querySelector('#dimensionBuilder'),
+  toggleDimensionBuilderButton: document.querySelector('#toggleDimensionBuilderButton'),
+  dimensionBuilderSummary: document.querySelector('#dimensionBuilderSummary'),
   metricSelect: document.querySelector('#metricSelect'),
   aggSelect: document.querySelector('#aggSelect'),
   crossTableHead: document.querySelector('#crossTableHead'),
@@ -453,7 +460,7 @@ function applyFilters() {
 function renderAll() {
   applyFilters();
   const hasRows = state.rows.length > 0;
-  els.emptyState.hidden = hasRows;
+  if (els.emptyState) els.emptyState.hidden = true;
   document.querySelectorAll('[data-view-panel]').forEach((panel) => {
     panel.hidden = !hasRows || panel.dataset.viewPanel !== state.activeView;
   });
@@ -467,7 +474,6 @@ function renderAll() {
     ? `${state.activeSheet} · ${state.rows.length} 行 · ${state.fields.length} 字段`
     : '文件不会上传服务器，所有分析在当前浏览器完成。';
   renderControls();
-  renderKpis();
   renderFields();
   renderCross();
   renderChart();
@@ -495,6 +501,12 @@ function renderControls() {
 
 function renderDimensionPicker() {
   const selected = new Set(state.crossDimensions);
+  const availableCount = categoryFields().filter((field) => !selected.has(field.name)).length;
+  els.dimensionBuilder.classList.toggle('collapsed', state.isDimensionBuilderCollapsed);
+  els.dimensionBuilderSummary.hidden = !state.isDimensionBuilderCollapsed;
+  els.toggleDimensionBuilderButton.textContent = state.isDimensionBuilderCollapsed ? '展开维度' : '收起维度';
+  els.toggleDimensionBuilderButton.setAttribute('aria-expanded', String(!state.isDimensionBuilderCollapsed));
+  els.dimensionBuilderSummary.textContent = `可选 ${availableCount} 个 · 已选 ${state.crossDimensions.length ? state.crossDimensions.join('、') : '暂无维度'}`;
   els.dimensionPool.innerHTML = categoryFields().filter((field) => !selected.has(field.name)).map((field) => `
     <button class="dimension-chip" draggable="true" data-field="${escapeHtml(field.name)}">
       <span>${escapeHtml(field.name)}</span>
@@ -511,29 +523,13 @@ function renderDimensionPicker() {
   `).join('') || '<p class="muted">拖入或点击字段作为交叉分析维度</p>';
 }
 
-function renderKpis() {
-  const duplicates = duplicateIds();
-  const outliers = outlierIds();
-  const cells = Math.max(1, state.rows.length * Math.max(1, visibleFields().length));
-  const missing = state.rows.reduce((sum, row) => sum + visibleFields().filter((field) => isBlank(row[field.name])).length, 0);
-  const kpis = [
-    ['总行数', formatNumber(state.rows.length), `${formatNumber(state.filteredRows.length)} 行命中筛选`],
-    ['字段数', visibleFields().length, `${state.fields.length - visibleFields().length} 个已隐藏`],
-    ['空值率', percent(missing / cells), `${missing} 个空单元格`],
-    ['重复行', duplicates.size, '按整行内容查重'],
-    ['异常行', outliers.size, '基于 IQR 极值检测'],
-    ['数值字段', numberFields().length, '支持求和、均值、分布']
-  ];
-  els.kpiGrid.innerHTML = kpis.map(([label, value, note]) => `
-    <article class="kpi-card">
-      <span>${label}</span>
-      <strong>${value}</strong>
-      <small>${note}</small>
-    </article>
-  `).join('');
-}
-
 function renderFields() {
+  const visibleCount = visibleFields().length;
+  els.fieldManager.classList.toggle('collapsed', state.isFieldManagerCollapsed);
+  els.fieldManagerSummary.hidden = !state.isFieldManagerCollapsed;
+  els.toggleFieldManagerButton.textContent = state.isFieldManagerCollapsed ? '展开字段' : '收起字段';
+  els.toggleFieldManagerButton.setAttribute('aria-expanded', String(!state.isFieldManagerCollapsed));
+  els.fieldManagerSummary.textContent = `字段 ${visibleCount}/${state.fields.length} 个显示 · 当前字段：${state.activeField || '未选择'}`;
   els.fieldList.innerHTML = state.fields.map((field) => `
     <div class="field-row ${field.name === state.activeField ? 'active' : ''}" data-field="${escapeHtml(field.name)}">
       <button class="field-pick" data-action="pick">${escapeHtml(field.name)}</button>
@@ -702,13 +698,11 @@ function renderTable() {
   const fields = visiblePreviewFields();
   const duplicates = duplicateIds();
   const outliers = outlierIds();
-  const pageCount = totalPages();
-  const start = (state.page - 1) * PAGE_SIZE;
-  const rows = state.filteredRows.slice(start, start + PAGE_SIZE);
+  const rows = state.filteredRows;
   els.tableTitle.textContent = `筛选后 ${formatNumber(state.filteredRows.length)} 行 · 显示 ${fields.length} 列`;
-  els.pageInfo.textContent = `${state.page} / ${pageCount}`;
-  els.prevPageButton.disabled = state.page <= 1;
-  els.nextPageButton.disabled = state.page >= pageCount;
+  els.pageInfo.textContent = `共 ${formatNumber(state.filteredRows.length)} 行`;
+  els.prevPageButton.disabled = true;
+  els.nextPageButton.disabled = true;
   els.dataTable.innerHTML = `
     <thead><tr><th>#</th>${fields.map((field) => `<th>${escapeHtml(field.name)}</th>`).join('')}</tr></thead>
     <tbody>
@@ -1271,6 +1265,22 @@ els.chartTypeControls.addEventListener('change', () => {
   state.chartTypes = [...document.querySelectorAll('#chartTypeControls input:checked')].map((input) => input.value);
   renderChart();
   renderReportPreview();
+});
+els.toggleFieldManagerButton.addEventListener('click', () => {
+  state.isFieldManagerCollapsed = !state.isFieldManagerCollapsed;
+  renderFields();
+});
+els.fieldManagerSummary.addEventListener('click', () => {
+  state.isFieldManagerCollapsed = false;
+  renderFields();
+});
+els.toggleDimensionBuilderButton.addEventListener('click', () => {
+  state.isDimensionBuilderCollapsed = !state.isDimensionBuilderCollapsed;
+  renderDimensionPicker();
+});
+els.dimensionBuilderSummary.addEventListener('click', () => {
+  state.isDimensionBuilderCollapsed = false;
+  renderDimensionPicker();
 });
 els.crossTableHead.addEventListener('click', (event) => {
   const button = event.target.closest('.sort-button');

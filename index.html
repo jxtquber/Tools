@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Web Excel 数据分析系统</title>
     <link rel="stylesheet" href="./style.css" />
-    <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+    <script src="./vendor/xlsx.full.min.js"></script>
   </head>
   <body>
     <main class="app-shell">
@@ -89,14 +89,7 @@
 
         <div id="message" class="message" hidden></div>
 
-        <section id="emptyState" class="empty-state">
-          <h2>请先上传 Excel 文件</h2>
-          <p>系统会自动完成文件解析、字段识别、业务标识映射、交叉分析、可视化、筛选和导出。</p>
-        </section>
-
         <section id="analysisArea" class="view-panel" data-view-panel="analysis" hidden>
-          <section class="kpi-grid" id="kpiGrid"></section>
-
           <section class="single-grid">
             <article class="panel">
               <div class="panel-heading">
@@ -104,8 +97,12 @@
                   <p class="eyebrow">字段管理</p>
                   <h3>字段类型与显示</h3>
                 </div>
+                <button id="toggleFieldManagerButton" class="ghost-button small">收起字段</button>
               </div>
-              <div id="fieldList" class="field-list"></div>
+              <div id="fieldManager" class="field-manager">
+                <div id="fieldList" class="field-list"></div>
+              </div>
+              <button id="fieldManagerSummary" class="field-manager-summary" hidden type="button"></button>
             </article>
           </section>
 
@@ -132,8 +129,9 @@
                   <p class="eyebrow">交叉分析</p>
                   <h3>多维字段统计</h3>
                 </div>
+                <button id="toggleDimensionBuilderButton" class="ghost-button small">收起维度</button>
               </div>
-              <div class="cross-builder">
+              <div id="dimensionBuilder" class="cross-builder">
                 <div>
                   <span>可选维度</span>
                   <div id="dimensionPool" class="dimension-pool"></div>
@@ -143,6 +141,7 @@
                   <div id="selectedDimensionList" class="selected-dimensions"></div>
                 </div>
               </div>
+              <button id="dimensionBuilderSummary" class="dimension-builder-summary" hidden type="button"></button>
               <div class="cross-controls">
                 <select id="metricSelect"></select>
                 <select id="aggSelect">
@@ -166,7 +165,7 @@
                 <p class="eyebrow">数据预览</p>
                 <h3 id="tableTitle">筛选结果</h3>
               </div>
-              <div class="pager">
+              <div class="pager preview-pager" aria-hidden="true">
                 <button id="prevPageButton" class="ghost-button small">上一页</button>
                 <span id="pageInfo">1 / 1</span>
                 <button id="nextPageButton" class="ghost-button small">下一页</button>

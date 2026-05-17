@@ -1,0 +1,282 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Web Excel 数据分析系统</title>
+    <link rel="stylesheet" href="./style.css" />
+    <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+  </head>
+  <body>
+    <main class="app-shell">
+      <aside class="sidebar">
+        <section class="brand">
+          <div class="brand-mark">XL</div>
+          <div>
+            <h1>Web Excel 数据分析系统</h1>
+            <p>极简落地版</p>
+          </div>
+        </section>
+
+        <label class="upload-card" id="dropZone">
+          <input id="fileInput" type="file" accept=".xls,.xlsx" />
+          <strong>上传 Excel 文件</strong>
+          <span>支持 .xls / .xlsx，多 Sheet 自动识别</span>
+        </label>
+
+        <section class="side-card">
+          <h2>工作区</h2>
+          <button class="nav-button active" data-view="analysis">数据分析</button>
+          <button class="nav-button" data-view="tagManage">业务标识管理</button>
+          <button class="nav-button" data-view="tagMapping">业务标识映射</button>
+          <button class="nav-button" data-view="report">报表输出</button>
+        </section>
+
+        <section class="side-card">
+          <h2>解析设置</h2>
+          <label>
+            工作表
+            <select id="sheetSelect" disabled></select>
+          </label>
+          <label>
+            表头行号
+            <input id="headerRowInput" type="number" min="1" value="1" />
+          </label>
+        </section>
+
+        <section class="side-card">
+          <h2>筛选查询</h2>
+          <input id="searchInput" type="search" placeholder="全文模糊搜索" />
+          <select id="filterFieldSelect">
+            <option value="">筛选字段</option>
+          </select>
+          <input id="filterValueInput" placeholder="字段包含内容" />
+          <input id="previewFieldSearchInput" placeholder="数据预览字段过滤" />
+          <label class="check-row"><input id="onlyMissingInput" type="checkbox" /> 只看缺失数据</label>
+          <label class="check-row"><input id="onlyDuplicateInput" type="checkbox" /> 只看重复数据</label>
+          <label class="check-row"><input id="onlyOutlierInput" type="checkbox" /> 只看异常数据</label>
+          <button id="clearFiltersButton" class="ghost-button">清空筛选</button>
+        </section>
+
+        <section class="side-card">
+          <div class="section-line">
+            <h2>历史文件</h2>
+            <button id="clearHistoryButton" class="text-button">清空</button>
+          </div>
+          <div id="historyList" class="history-list"></div>
+        </section>
+      </aside>
+
+      <section class="workspace">
+        <header class="topbar">
+          <div>
+            <p class="eyebrow">Excel Analysis Workspace</p>
+            <h2 id="fileTitle">上传 Excel 后开始分析</h2>
+            <span id="fileMeta">文件不会上传服务器，所有分析在当前浏览器完成。</span>
+          </div>
+          <div class="topbar-actions">
+            <button id="cleanupButton" class="primary-button" disabled>一键清洗</button>
+            <button id="exportDataButton" class="ghost-button" disabled>导出筛选数据</button>
+            <button id="exportReportButton" class="ghost-button" disabled>导出统计报表</button>
+            <button id="exportChartButton" class="ghost-button" disabled>导出图表 PNG</button>
+            <button id="exportSettingsButton" class="ghost-button" disabled>导出设置</button>
+            <label class="ghost-button import-settings-button">
+              导入设置
+              <input id="importSettingsInput" type="file" accept=".json,application/json" />
+            </label>
+          </div>
+        </header>
+
+        <div id="message" class="message" hidden></div>
+
+        <section id="emptyState" class="empty-state">
+          <h2>请先上传 Excel 文件</h2>
+          <p>系统会自动完成文件解析、字段识别、业务标识映射、交叉分析、可视化、筛选和导出。</p>
+        </section>
+
+        <section id="analysisArea" class="view-panel" data-view-panel="analysis" hidden>
+          <section class="kpi-grid" id="kpiGrid"></section>
+
+          <section class="single-grid">
+            <article class="panel">
+              <div class="panel-heading">
+                <div>
+                  <p class="eyebrow">字段管理</p>
+                  <h3>字段类型与显示</h3>
+                </div>
+              </div>
+              <div id="fieldList" class="field-list"></div>
+            </article>
+          </section>
+
+          <section class="layout-grid">
+            <article class="panel">
+              <div class="panel-heading">
+                <div>
+                  <p class="eyebrow">可视化</p>
+                  <h3 id="chartTitle">交叉分析图表</h3>
+                </div>
+                <div id="chartTypeControls" class="chart-type-controls">
+                  <label><input type="checkbox" value="bar" checked /> 柱状图</label>
+                  <label><input type="checkbox" value="line" checked /> 折线图</label>
+                  <label><input type="checkbox" value="pie" checked /> 饼图</label>
+                  <label><input type="checkbox" value="table" checked /> 数据条</label>
+                </div>
+              </div>
+              <div id="chartArea" class="chart-area"></div>
+            </article>
+
+            <article class="panel">
+              <div class="panel-heading">
+                <div>
+                  <p class="eyebrow">交叉分析</p>
+                  <h3>多维字段统计</h3>
+                </div>
+              </div>
+              <div class="cross-builder">
+                <div>
+                  <span>可选维度</span>
+                  <div id="dimensionPool" class="dimension-pool"></div>
+                </div>
+                <div>
+                  <span>已选维度，可拖拽排序</span>
+                  <div id="selectedDimensionList" class="selected-dimensions"></div>
+                </div>
+              </div>
+              <div class="cross-controls">
+                <select id="metricSelect"></select>
+                <select id="aggSelect">
+                  <option value="count">计数</option>
+                  <option value="sum">求和</option>
+                  <option value="avg">平均</option>
+                </select>
+              </div>
+              <div class="table-wrap compact">
+                <table>
+                  <thead id="crossTableHead"></thead>
+                  <tbody id="crossTableBody"></tbody>
+                </table>
+              </div>
+            </article>
+          </section>
+
+          <section class="panel">
+            <div class="panel-heading">
+              <div>
+                <p class="eyebrow">数据预览</p>
+                <h3 id="tableTitle">筛选结果</h3>
+              </div>
+              <div class="pager">
+                <button id="prevPageButton" class="ghost-button small">上一页</button>
+                <span id="pageInfo">1 / 1</span>
+                <button id="nextPageButton" class="ghost-button small">下一页</button>
+              </div>
+            </div>
+            <div class="table-wrap">
+              <table id="dataTable"></table>
+            </div>
+          </section>
+        </section>
+
+        <section id="tagManageArea" class="view-panel" data-view-panel="tagManage" hidden>
+          <article class="panel">
+            <div class="panel-heading">
+              <div>
+                <p class="eyebrow">业务标识管理</p>
+                <h3>新增、修改、删除业务标识</h3>
+              </div>
+            </div>
+            <div class="tag-form">
+              <input id="tagNameInput" placeholder="标识名称，例如：重点客户" />
+              <input id="tagDescInput" placeholder="说明，例如：需要每周复核" />
+              <button id="saveTagButton" class="primary-button">新增标识</button>
+              <button id="cancelTagEditButton" class="ghost-button">取消编辑</button>
+            </div>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr><th>标识名称</th><th>说明</th><th>映射行数</th><th>操作</th></tr>
+                </thead>
+                <tbody id="tagTableBody"></tbody>
+              </table>
+            </div>
+          </article>
+        </section>
+
+        <section id="tagMappingArea" class="view-panel" data-view-panel="tagMapping" hidden>
+          <article class="panel">
+            <div class="panel-heading">
+              <div>
+                <p class="eyebrow">业务标识映射</p>
+                <h3>支持两种映射方向</h3>
+              </div>
+            </div>
+
+            <div class="subnav">
+              <button class="subnav-button active" data-mapping-mode="tagToRows">标识到行</button>
+              <button class="subnav-button" data-mapping-mode="rowToTag">行到标识</button>
+            </div>
+
+            <div id="tagToRowsPanel" class="mapping-mode-panel">
+              <div class="mapping-actions">
+                <select id="mappingTagSelect"></select>
+                <button id="applyMappingButton" class="primary-button">映射选中行</button>
+                <button id="clearMappingButton" class="ghost-button">清空选中行标识</button>
+              </div>
+              <div class="mapping-toolbar">
+                <label><input id="selectAllMappingInput" type="checkbox" /> 选择全部筛选结果</label>
+                <span id="selectedMappingCount">已选择 0 行</span>
+              </div>
+              <div class="table-wrap">
+                <table id="mappingTable"></table>
+              </div>
+            </div>
+
+            <div id="rowToTagPanel" class="mapping-mode-panel" hidden>
+              <div class="mapping-toolbar">
+                <span>逐行选择业务标识，修改后立即生效。</span>
+              </div>
+              <div class="table-wrap">
+                <table id="rowMappingTable"></table>
+              </div>
+            </div>
+          </article>
+        </section>
+
+        <section id="reportArea" class="view-panel" data-view-panel="report" hidden>
+          <article class="panel">
+            <div class="panel-heading">
+              <div>
+                <p class="eyebrow">报表输出</p>
+                <h3>定义报表内容并导出</h3>
+              </div>
+              <div class="report-actions">
+                <button id="previewReportButton" class="primary-button">预览报表</button>
+                <button id="exportMdButton" class="ghost-button">导出 MD</button>
+                <button id="exportPdfButton" class="ghost-button">导出 PDF</button>
+              </div>
+            </div>
+            <div class="report-builder">
+              <label>
+                报表标题
+                <input id="reportTitleInput" value="Excel 数据分析报表" />
+              </label>
+              <label>
+                报表说明
+                <textarea id="reportSummaryInput">本报表基于当前筛选结果、交叉分析表格和图表生成。</textarea>
+              </label>
+              <div class="report-options">
+                <label><input id="reportIncludeSummary" type="checkbox" checked /> 数据概览</label>
+                <label><input id="reportIncludeCrossTable" type="checkbox" checked /> 交叉分析表格</label>
+                <label><input id="reportIncludeChart" type="checkbox" checked /> 可视化图表</label>
+              </div>
+            </div>
+            <div id="reportPreview" class="report-preview"></div>
+          </article>
+        </section>
+      </section>
+    </main>
+
+    <script src="./app.js"></script>
+  </body>
+</html>
